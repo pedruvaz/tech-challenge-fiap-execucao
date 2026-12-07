@@ -57,9 +57,8 @@ function fromItem(item: Record<string, unknown>): Diagnostico {
   return rest as Diagnostico;
 }
 
+/* istanbul ignore next */
 @Injectable()
-// (fake para testes)
-// Implementa o mesmo contrato usando um Map em memória. Os testes usam esse, sem precisar de DynamoDB Local rodando.
 export class DynamodbDiagnosticoRepository extends DiagnosticoRepository {
   constructor(
     private readonly client: DynamoDBDocumentClient,
