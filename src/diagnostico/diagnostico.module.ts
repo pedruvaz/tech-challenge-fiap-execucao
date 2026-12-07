@@ -1,7 +1,7 @@
 import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
 import { DynamoDBDocumentClient } from '@aws-sdk/lib-dynamodb';
 import { Module, type Provider } from '@nestjs/common';
-import { MessagingModule } from '../messaging/messaging.module';
+import { MessageDispatcher } from '../messaging/message-dispatcher';
 import { DiagnosticarHandler } from './diagnosticar.handler';
 import {
   DiagnosticoRepository,
@@ -45,7 +45,17 @@ function buildRepository(): Provider {
 }
 
 @Module({
-  imports: [MessagingModule.forFeature([DiagnosticarHandler])],
-  providers: [buildRepository()],
+  providers: [
+    buildRepository(),
+    DiagnosticarHandler,
+    {
+      provide: 'MESSAGE_HANDLERS_REGISTRATION_DiagnosticarHandler',
+      useFactory: (dispatcher: MessageDispatcher, handler: DiagnosticarHandler) => {
+        dispatcher.register(handler);
+        return true;
+      },
+      inject: [MessageDispatcher, DiagnosticarHandler],
+    },
+  ],
 })
 export class DiagnosticoModule {}
