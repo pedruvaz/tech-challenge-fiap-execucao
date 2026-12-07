@@ -206,7 +206,7 @@ export class InMemoryEstoqueRepository extends EstoqueRepository {
   reservar(osId: string, pecaId: string, quantidade: number): Promise<void> {
     const item = this.estoque.get(pecaId);
     if (!item || item.quantidadeDisponivel < quantidade) {
-      throw new EstoqueInsuficienteError(pecaId);
+      return Promise.reject(new EstoqueInsuficienteError(pecaId));
     }
     item.quantidadeDisponivel -= quantidade;
     this.reservas.set(this.reservaKey(osId, pecaId), {

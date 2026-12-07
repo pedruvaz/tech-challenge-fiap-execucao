@@ -50,7 +50,10 @@ function buildRepository(): Provider {
     DiagnosticarHandler,
     {
       provide: 'MESSAGE_HANDLERS_REGISTRATION_DiagnosticarHandler',
-      useFactory: (dispatcher: MessageDispatcher, handler: DiagnosticarHandler) => {
+      useFactory: (
+        dispatcher: MessageDispatcher,
+        handler: DiagnosticarHandler,
+      ) => {
         dispatcher.register(handler);
         return true;
       },

@@ -23,7 +23,7 @@ describe('ExecucaoController', () => {
     await repo.enfileirar(makeItem('os-2', ExecucaoStatus.CONCLUIDA));
     const controller = new ExecucaoController(repo);
 
-    const result = await controller.listarFila(undefined);
+    const result = await controller.listar(undefined);
     expect(result).toHaveLength(2);
   });
 
@@ -33,7 +33,7 @@ describe('ExecucaoController', () => {
     await repo.enfileirar(makeItem('os-2', ExecucaoStatus.CONCLUIDA));
     const controller = new ExecucaoController(repo);
 
-    const result = await controller.listarFila(ExecucaoStatus.AGUARDANDO);
+    const result = await controller.listar(ExecucaoStatus.AGUARDANDO);
     expect(result).toHaveLength(1);
     expect(result[0].osId).toBe('os-1');
   });
@@ -42,7 +42,7 @@ describe('ExecucaoController', () => {
     const controller = new ExecucaoController(
       new InMemoryFilaExecucaoRepository(),
     );
-    const result = await controller.listarFila();
+    const result = await controller.listar();
     expect(result).toHaveLength(0);
   });
 });
