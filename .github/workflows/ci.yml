@@ -59,6 +59,7 @@ jobs:
         with:
           name: coverage
           path: coverage/
+          retention-days: 7
           if-no-files-found: ignore
 
   docker:

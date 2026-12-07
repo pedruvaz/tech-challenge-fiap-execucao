@@ -1,112 +1,239 @@
 # execucao
 
-Template de microsserviço do Tech Challenge FIAP (Fase 4). NestJS 11 + TypeScript, mensageria por SQS, pronto para participar da saga orquestrada (o orquestrador fica no OS Service).
+Microsserviço de **Execução e Produção** do Tech Challenge FIAP Fase 4.  
+NestJS 11 · TypeScript · DynamoDB · SQS · OpenTelemetry.
 
-O template é agnóstico de banco. Outbox e idempotência são portas com implementação em memória; cada serviço implementa o adapter do banco dele (Postgres no Billing, DynamoDB na Execução). Quem usa o template programa contra interfaces e nunca toca no SDK da AWS.
+Responsável por: registrar o diagnóstico do mecânico, reservar peças, gerenciar a fila de execução e comunicar a finalização da OS ao orquestrador.
 
-## Arquitetura
+---
 
-Uma fila de comandos por serviço, uma fila de respostas para o orquestrador e uma DLQ por redrive.
+## Papel na Saga
 
-```mermaid
-flowchart LR
-  ORQ[Orquestrador<br/>OS Service] -- comando --> IN[(fila de entrada<br/>execucao.commands)]
-  IN --> C[SqsConsumer]
-  C --> D[MessageDispatcher<br/>SagaContext + idempotência]
-  D --> H[MessageHandler]
-  H -- grava --> O[(OutboxStore)]
-  D -- has / markProcessed --> P[(ProcessedMessageStore)]
-  O --> R[OutboxRelay]
-  R --> PUB[MessagePublisher]
-  PUB -- resposta --> REP[(orchestrator.replies)]
-  IN -. falhas, redrive .-> DLQ[(DLQ)]
+O serviço participa da saga orquestrada pelo OS Service. Recebe comandos via SQS e responde em `orchestrator.replies`.
+
+```
+Orquestrador (OS Service)
+  │
+  ├─► execucao.diagnosticar ──► DiagnosticarHandler
+  │       └── resposta: diagnostico.concluido (serviços + peças)
+  │
+  ├─► execucao.executar ──────► ExecutarHandler
+  │       ├── sucesso:  execucao.finalizada  (OS vai para "finalizada")
+  │       └── falha:    execucao.falhaPecas  (orquestrador dispara compensações)
+  │
+  └─► execucao.liberarPecas ──► LiberarPecasHandler  (compensação, idempotente)
+          └── resposta: execucao.pecasLiberadas
 ```
 
-Portas (classes abstratas, usadas como token de DI):
+### Fluxo feliz
 
-| Porta | Para que serve | Implementação do template |
-| --- | --- | --- |
-| `MessagePublisher` | publicar um envelope em um destino lógico | `SqsMessagePublisher` / `InMemoryMessageBus` |
-| `OutboxStore` | transactional outbox (`add`, `pullPending`, `markPublished`) | `InMemoryOutboxStore` |
-| `ProcessedMessageStore` | idempotência (`has`, `markProcessed`) | `InMemoryProcessedMessageStore` |
-| `MessageHandler` | trata um tipo de mensagem | você implementa |
-
-Fluxo de uma mensagem: o consumer entrega o envelope ao `MessageDispatcher`, que abre o `SagaContext` (sagaId e correlationId, usados pelo logger), ignora mensagens já processadas, chama o handler do `type` e marca como processada. Tipo sem handler: warn e descarte. Erro do handler: a mensagem NÃO é apagada do SQS e, após o `maxReceiveCount`, o redrive manda para a DLQ.
-
-Handlers não publicam direto: gravam no outbox e o `OutboxRelay` publica (at-least-once). Por isso o consumidor sempre deduplica pelo `messageId`.
-
-### Envelope
-
-```ts
-{ messageId, type, version, sagaId, correlationId, occurredAt, payload }
+```
+diagnosticar ──► [EM_DIAGNOSTICO → DIAGNOSTICO_CONCLUIDO]
+                        │
+                        ▼
+executar ──► [reserva peças] ──► [AGUARDANDO → EM_EXECUCAO → CONCLUIDA]
+                                          │
+                                          ▼
+                                 execucao.finalizada → OS Service
 ```
 
-Crie com `createEnvelope(type, payload, { sagaId, correlationId, version? })`.
+### Compensação (falta de peça)
 
-### Destinos lógicos
+```
+executar ──► [tentativa de reserva falha] ──► rollback das reservas parciais
+                                                      │
+                                                      ▼
+                                             execucao.falhaPecas → Orquestrador
+                                                      │
+                                                      ▼
+                                             execucao.liberarPecas (idempotente)
+```
 
-`publish('billing.commands', envelope)` usa o nome lógico. No driver `sqs` ele vira a env `MESSAGING_QUEUE_BILLING_COMMANDS` (maiúsculas, `.` e `-` viram `_`). No driver `memory` o nome lógico é usado direto. A fila de entrada do serviço usa `MESSAGING_INBOUND_QUEUE` (nome lógico) e `MESSAGING_INBOUND_QUEUE_URL`.
+---
 
-## Criando um serviço novo a partir do template
+## Arquitetura do serviço
 
-1. No GitHub: **Use this template** e crie o repositório do serviço; clone.
-2. `scripts/rename-service.sh <nome-do-servico>` troca `execucao` pelo nome novo em todo o repo (código, k8s, README, workflow).
-3. Apague `src/hello` e a linha `HelloModule` do `src/app.module.ts`. É só um exemplo.
-4. Implemente `OutboxStore` e `ProcessedMessageStore` para o banco do serviço e troque os providers no `MessagingModule.forRoot()` (`{ provide: OutboxStore, useClass: PostgresOutboxStore }`). Grave `add` do outbox e `markProcessed` na mesma transação dos efeitos do handler sempre que o banco permitir.
-5. Escreva os handlers (`implements MessageHandler`) e registre-os no módulo do serviço, explicitamente:
+```
+src/
+├── diagnostico/
+│   ├── diagnostico.types.ts          # tipos de domínio
+│   ├── diagnostico.repository.ts     # porta abstrata + DynamoDB + InMemory (testes)
+│   ├── diagnosticar.handler.ts       # consome execucao.diagnosticar
+│   └── diagnostico.module.ts
+│
+├── execucao/
+│   ├── execucao.types.ts             # tipos, enums de status, payloads
+│   ├── estoque.repository.ts         # reserva atômica (ConditionExpression) + idempotência
+│   ├── fila-execucao.repository.ts   # fila com GSI por status
+│   ├── executar.handler.ts           # consome execucao.executar
+│   ├── liberar-pecas.handler.ts      # consome execucao.liberarPecas (compensação)
+│   ├── execucao.controller.ts        # GET /execucao/fila
+│   └── execucao.module.ts
+│
+└── messaging/                        # infraestrutura herdada do template
+    ├── adapters/sqs/                 # SqsConsumer + SqsMessagePublisher
+    ├── adapters/in-memory/           # InMemoryMessageBus (dev/testes)
+    ├── outbox/                       # OutboxStore + OutboxRelay
+    └── idempotency/                  # ProcessedMessageStore
+```
 
-   ```ts
-   @Module({ imports: [MessagingModule.forFeature([ChargeHandler])] })
-   export class BillingModule {}
-   ```
+Cada handler implementa `MessageHandler<T>` e é roteado pelo `MessageDispatcher` pelo campo `type` do envelope. Nenhum handler publica diretamente: grava no `OutboxStore` e o `OutboxRelay` publica (at-least-once). Idempotência garantida pelo `ProcessedMessageStore`.
 
-   Opção escolhida: registro explícito via `forFeature`, sem decorator/reflection. Um handler por `type`; duplicado falha no boot.
-6. Ajuste os nomes das filas em `.env.example` e `k8s/10-configmap.yaml`.
+---
+
+## Por que DynamoDB e modelo de acesso
+
+**Escolha:** DynamoDB foi escolhido por ser a base NoSQL obrigatória do projeto e por se encaixar perfeitamente nos padrões de acesso da execução:
+
+- **Acesso por OS** — busca individual de diagnóstico/execução por `osId`: chave primária resolve em O(1) sem full scan.
+- **Fila por status** — listagem da fila filtrando por status (AGUARDANDO, EM_EXECUCAO, etc.): GSI evita varredura de toda a tabela.
+- **Reserva sem corrida** — `ConditionExpression` garante que dois handlers simultâneos nunca decrementam além do estoque disponível, sem pessimistic locking e sem perda de throughput.
+
+### Modelo de chaves
+
+#### Tabela `execucao-diagnosticos`
+
+| Chave | Valor | Acesso |
+|---|---|---|
+| PK | `OS#{osId}` | Busca diagnóstico de uma OS |
+| SK | `DIAGNOSTICO#{diagnosticoId}` | Ponto único do item |
+| GSI1PK | `STATUS#{status}` | Fila por status |
+| GSI1SK | `createdAt` | Ordenação por chegada |
+
+#### Tabela `execucao-estoque`
+
+| Chave | Valor | Acesso |
+|---|---|---|
+| PK | `PECA#{pecaId}` | Estoque de uma peça |
+| SK | `ESTOQUE` | Item de quantidade |
+| PK | `RESERVA#{osId}` | Reservas de uma OS |
+| SK | `PECA#{pecaId}` | Reserva de peça específica |
+
+A reserva usa `TransactWriteCommand` com dois itens em uma única transação:
+1. `Update` no item de estoque com `ConditionExpression: quantidadeDisponivel >= :qtd` → decrementa somente se houver quantidade suficiente.
+2. `Put` no item de reserva com `ConditionExpression: attribute_not_exists(PK)` → impede reserva duplicada.
+
+A liberação é idempotente: o `ConditionExpression: status = 'ATIVA'` impede que uma segunda chamada reverta o estoque uma vez que a reserva já foi marcada como `LIBERADA`.
+
+#### Tabela `execucao-fila`
+
+| Chave | Valor | Acesso |
+|---|---|---|
+| PK | `OS#{osId}` | Execução de uma OS |
+| SK | `EXECUCAO#{execucaoId}` | Item único |
+| GSI1PK | `STATUS#{status}` | Fila por status |
+| GSI1SK | `createdAt` | Ordenação por chegada |
+
+---
+
+## Endpoints HTTP
+
+| Método | Rota | Descrição |
+|---|---|---|
+| `GET` | `/execucao/fila` | Lista a fila de execução (todos os status) |
+| `GET` | `/execucao/fila?status=AGUARDANDO` | Filtra por status |
+| `GET` | `/health/live` | Liveness probe |
+| `GET` | `/health/ready` | Readiness probe (inclui driver de mensageria) |
+| `GET` | `/docs` | Swagger UI |
+| `GET` | `/docs-json` | OpenAPI JSON |
+
+Coleção Postman: [`postman/execucao.postman_collection.json`](postman/execucao.postman_collection.json)
+
+---
 
 ## Variáveis de ambiente
 
-Ver `.env.example`.
+Ver [`.env.example`](.env.example).
 
 | Env | Default | Descrição |
-| --- | --- | --- |
-| `PORT` | `3000` | porta HTTP |
-| `LOG_LEVEL` | `info` | nível do pino |
-| `OTEL_SERVICE_NAME` | `execucao` | nome no log e nos traces |
-| `OTEL_EXPORTER_OTLP_ENDPOINT` / `OTEL_TRACES_EXPORTER=console` | desligado | exporter de traces |
-| `MESSAGING_DRIVER` | `memory` | `memory` ou `sqs` |
-| `MESSAGING_INBOUND_QUEUE` | `execucao.commands` | nome lógico da fila de entrada |
-| `MESSAGING_INBOUND_QUEUE_URL` | - | URL da fila de entrada (sqs) |
-| `MESSAGING_QUEUE_<NOME>` | - | URL de cada fila de destino (sqs) |
-| `OUTBOX_POLL_INTERVAL_MS` | `1000` | intervalo do relay do outbox |
-| `AWS_REGION` | - | região do cliente SQS (sqs) |
+|---|---|---|
+| `PORT` | `3000` | Porta HTTP |
+| `MESSAGING_DRIVER` | `memory` | `memory` (dev/testes) ou `sqs` (produção) |
+| `MESSAGING_INBOUND_QUEUE` | `execucao.commands` | Fila de entrada (nome lógico) |
+| `MESSAGING_INBOUND_QUEUE_URL` | — | URL SQS da fila de entrada |
+| `DYNAMODB_DRIVER` | `memory` | `memory` (dev/testes) ou `dynamodb` |
+| `DYNAMODB_ENDPOINT` | — | Endpoint do DynamoDB Local (`http://localhost:8000`) |
+| `DYNAMODB_TABLE_DIAGNOSTICOS` | `execucao-diagnosticos` | Tabela de diagnósticos |
+| `DYNAMODB_TABLE_ESTOQUE` | `execucao-estoque` | Tabela de estoque e reservas |
+| `DYNAMODB_TABLE_FILA` | `execucao-fila` | Tabela da fila de execução |
+| `AWS_REGION` | `us-east-1` | Região AWS |
+| `OTEL_SERVICE_NAME` | `execucao` | Nome no log e nos traces |
+
+---
 
 ## Rodando local
 
 ```bash
-cp .env.example .env   # opcional; o default já é MESSAGING_DRIVER=memory
+cp .env.example .env
 npm ci
 npm run start:dev
-curl -X POST localhost:3000/hello -H 'content-type: application/json' -d '{"name":"Mundo"}'
 ```
 
-- Swagger: `http://localhost:3000/docs` (JSON em `/docs-json`)
-- Health: `GET /health/live` e `GET /health/ready` (inclui o driver de mensageria ativo)
-- Docker: `docker compose up --build` (só a API, driver memory)
-
-## Testes
+Com DynamoDB Local (docker compose):
 
 ```bash
-npm run lint
-npm run build
-npm run test:cov   # unitários, threshold global de 80%
-npm run test:e2e   # test/hello.e2e-spec.ts: POST /hello -> hello.replied em orchestrator.replies com o mesmo sagaId
+docker compose up --build
 ```
 
-Em testes, `InMemoryMessageBus.published` guarda tudo o que foi publicado e `OutboxRelay.flush()` drena o outbox na hora (o timer não precisa rodar).
+Endpoints disponíveis:
+- API: `http://localhost:3000`
+- Swagger: `http://localhost:3000/docs`
+- DynamoDB Local: `http://localhost:8000`
 
-## Branch e CI
+---
 
-- PR obrigatório na `main`, com 1 aprovação e merge por squash.
-- Checks obrigatórios (nomes fixos, não renomeie): `Lint`, `Build`, `Testes`, `Build da imagem Docker`.
-- SonarCloud, push no ECR e deploy no EKS entram pelo workflow reutilizável (KAN-87).
-- Manifestos em `k8s/`; o namespace `tech-challenge` é placeholder, quem define é a plataforma.
+## Testes e cobertura
+
+```bash
+npm run test:cov   # unitários com threshold global de 80%
+npm run test:e2e   # fluxo e2e via InMemoryMessageBus
+```
+
+Cobertura atual (62 testes, 19 suites):
+
+```
+-----------------------------|---------|----------|---------|---------|
+File                         | Stmts   | Branch   | Funcs   | Lines   |
+-----------------------------|---------|----------|---------|---------|
+All files                    |   97.42 |    80.00 |   90.66 |   97.04 |
+ diagnostico                 |   86.95 |    81.25 |   58.33 |   85.00 |
+ execucao                    |   96.66 |    77.41 |   90.00 |   96.15 |
+ health                      |  100.00 |    76.47 |  100.00 |  100.00 |
+ messaging                   |  100.00 |    92.85 |  100.00 |  100.00 |
+ saga-context                |  100.00 |   100.00 |  100.00 |  100.00 |
+-----------------------------|---------|----------|---------|---------|
+```
+
+Cenários cobertos:
+- Diagnóstico: salva com EM_DIAGNOSTICO → DIAGNOSTICO_CONCLUIDO; propaga sagaId/correlationId
+- Reserva com estoque: desconta quantidade, enfileira OS, emite `execucao.finalizada`
+- Falta de peça: reverte reservas parciais, emite `execucao.falhaPecas`, não enfileira
+- Liberação repetida: idempotente — segunda chamada não duplica o estoque
+- Fila de execução: listar todos / filtrar por status
+- Estoque: reserva, falta, liberação, busca
+
+---
+
+## CI/CD
+
+Pipeline em [`.github/workflows/ci.yml`](.github/workflows/ci.yml):
+
+| Job | O que faz |
+|---|---|
+| `Lint` | `eslint` em todo o `src/` |
+| `Build` | `nest build` |
+| `Testes` | `test:cov` (threshold 80%) + `test:e2e`; artefato `coverage/` retido 7 dias |
+| `Build da imagem Docker` | `docker build` para validar o Dockerfile |
+
+SonarCloud, push no ECR e deploy no EKS entram pelo workflow reutilizável (KAN-87).  
+Configuração do Sonar: [`sonar-project.properties`](sonar-project.properties).
+
+Branches protegidas: `main` exige PR com 1 aprovação e os 4 checks acima passando.
+
+---
+
+## Saga Pattern — estratégia
+
+O serviço usa **saga orquestrada**: o OS Service centraliza a lógica de compensação e coordena os passos. Este serviço apenas reage a comandos e responde com eventos de sucesso ou falha, sem conhecer os outros participantes da saga.
+
+Compensação implementada: `execucao.liberarPecas` desfaz as reservas de peças quando o orquestrador sinaliza rollback (pagamento rejeitado, cancelamento de OS, etc.). A operação é **idempotente** — pode ser reenviada múltiplas vezes pelo orquestrador sem efeito colateral.
