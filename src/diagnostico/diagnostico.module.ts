@@ -38,7 +38,10 @@ function buildRepository(): Provider {
     };
   }
 
-  return { provide: DiagnosticoRepository, useClass: InMemoryDiagnosticoRepository };
+  return {
+    provide: DiagnosticoRepository,
+    useClass: InMemoryDiagnosticoRepository,
+  };
 }
 
 @Module({

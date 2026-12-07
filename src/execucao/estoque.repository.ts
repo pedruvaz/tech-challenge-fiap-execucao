@@ -27,8 +27,16 @@ export type PecaEstoque = {
 // Liberação é idempotente: só executa se a reserva ainda estiver ATIVA.
 export abstract class EstoqueRepository {
   abstract inicializar(pecas: PecaEstoque[]): Promise<void>;
-  abstract reservar(osId: string, pecaId: string, quantidade: number): Promise<void>;
-  abstract liberar(osId: string, pecaId: string, quantidade: number): Promise<void>;
+  abstract reservar(
+    osId: string,
+    pecaId: string,
+    quantidade: number,
+  ): Promise<void>;
+  abstract liberar(
+    osId: string,
+    pecaId: string,
+    quantidade: number,
+  ): Promise<void>;
   abstract buscar(pecaId: string): Promise<PecaEstoque | undefined>;
 }
 
@@ -61,7 +69,11 @@ export class DynamodbEstoqueRepository extends EstoqueRepository {
     );
   }
 
-  async reservar(osId: string, pecaId: string, quantidade: number): Promise<void> {
+  async reservar(
+    osId: string,
+    pecaId: string,
+    quantidade: number,
+  ): Promise<void> {
     try {
       await this.client.send(
         new TransactWriteCommand({
@@ -105,7 +117,11 @@ export class DynamodbEstoqueRepository extends EstoqueRepository {
     }
   }
 
-  async liberar(osId: string, pecaId: string, quantidade: number): Promise<void> {
+  async liberar(
+    osId: string,
+    pecaId: string,
+    quantidade: number,
+  ): Promise<void> {
     try {
       await this.client.send(
         new TransactWriteCommand({
@@ -157,7 +173,14 @@ export class DynamodbEstoqueRepository extends EstoqueRepository {
       }),
     );
     if (!result.Item) return undefined;
-    const { PK: _pk, SK: _sk, ...rest } = result.Item as Record<string, unknown>;
+
+    /* eslint-disable @typescript-eslint/no-unused-vars */
+    const {
+      PK: _pk,
+      SK: _sk,
+      ...rest
+    } = result.Item as Record<string, unknown>;
+    /* eslint-enable @typescript-eslint/no-unused-vars */
     return rest as PecaEstoque;
   }
 }
@@ -175,30 +198,36 @@ export class InMemoryEstoqueRepository extends EstoqueRepository {
     return `${osId}#${pecaId}`;
   }
 
-  async inicializar(pecas: PecaEstoque[]): Promise<void> {
+  inicializar(pecas: PecaEstoque[]): Promise<void> {
     pecas.forEach((p) => this.estoque.set(p.pecaId, { ...p }));
+    return Promise.resolve();
   }
 
-  async reservar(osId: string, pecaId: string, quantidade: number): Promise<void> {
+  reservar(osId: string, pecaId: string, quantidade: number): Promise<void> {
     const item = this.estoque.get(pecaId);
     if (!item || item.quantidadeDisponivel < quantidade) {
       throw new EstoqueInsuficienteError(pecaId);
     }
     item.quantidadeDisponivel -= quantidade;
-    this.reservas.set(this.reservaKey(osId, pecaId), { quantidade, status: 'ATIVA' });
+    this.reservas.set(this.reservaKey(osId, pecaId), {
+      quantidade,
+      status: 'ATIVA',
+    });
+    return Promise.resolve();
   }
 
-  async liberar(osId: string, pecaId: string, quantidade: number): Promise<void> {
+  liberar(osId: string, pecaId: string, quantidade: number): Promise<void> {
     const key = this.reservaKey(osId, pecaId);
     const reserva = this.reservas.get(key);
-    if (!reserva || reserva.status === 'LIBERADA') return; // idempotente
+    if (!reserva || reserva.status === 'LIBERADA') return Promise.resolve(); // idempotente
     const item = this.estoque.get(pecaId);
     if (item) item.quantidadeDisponivel += quantidade;
     reserva.status = 'LIBERADA';
+    return Promise.resolve();
   }
 
-  async buscar(pecaId: string): Promise<PecaEstoque | undefined> {
+  buscar(pecaId: string): Promise<PecaEstoque | undefined> {
     const item = this.estoque.get(pecaId);
-    return item ? { ...item } : undefined;
+    return Promise.resolve(item ? { ...item } : undefined);
   }
 }

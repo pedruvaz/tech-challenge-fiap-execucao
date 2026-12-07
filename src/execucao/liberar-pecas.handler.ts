@@ -6,7 +6,10 @@ import {
 import type { MessageHandler } from '../messaging/message-handler';
 import { OutboxStore } from '../messaging/outbox/outbox.store';
 import { EstoqueRepository } from './estoque.repository';
-import { type LiberarPecasPayload, type PecasLiberadas } from './execucao.types';
+import {
+  type LiberarPecasPayload,
+  type PecasLiberadas,
+} from './execucao.types';
 import { EXECUCAO_REPLY_DESTINATION } from './executar.handler';
 
 // Compensação do Saga: libera as peças reservadas para uma OS.

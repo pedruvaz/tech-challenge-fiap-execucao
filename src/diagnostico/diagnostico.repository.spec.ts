@@ -8,7 +8,14 @@ function makeDiagnostico(overrides: Partial<Diagnostico> = {}): Diagnostico {
     status: DiagnosticoStatus.EM_DIAGNOSTICO,
     mecanicoId: 'mec-1',
     servicos: [{ id: 's1', descricao: 'Troca de óleo', precoEstimado: 150 }],
-    pecas: [{ id: 'p1', descricao: 'Filtro de óleo', quantidade: 1, precoUnitario: 40 }],
+    pecas: [
+      {
+        id: 'p1',
+        descricao: 'Filtro de óleo',
+        quantidade: 1,
+        precoUnitario: 40,
+      },
+    ],
     sagaId: 'saga-1',
     correlationId: 'corr-1',
     createdAt: '2024-01-01T00:00:00Z',
@@ -31,7 +38,11 @@ describe('InMemoryDiagnosticoRepository', () => {
     const repo = new InMemoryDiagnosticoRepository();
     await repo.salvar(makeDiagnostico());
 
-    await repo.atualizarStatus('os-1', 'diag-1', DiagnosticoStatus.DIAGNOSTICO_CONCLUIDO);
+    await repo.atualizarStatus(
+      'os-1',
+      'diag-1',
+      DiagnosticoStatus.DIAGNOSTICO_CONCLUIDO,
+    );
 
     const [diag] = await repo.buscarPorOs('os-1');
     expect(diag.status).toBe(DiagnosticoStatus.DIAGNOSTICO_CONCLUIDO);
@@ -45,8 +56,12 @@ describe('InMemoryDiagnosticoRepository', () => {
 
   it('busca por OS retorna apenas diagnósticos daquela OS', async () => {
     const repo = new InMemoryDiagnosticoRepository();
-    await repo.salvar(makeDiagnostico({ osId: 'os-A', diagnosticoId: 'diag-A' }));
-    await repo.salvar(makeDiagnostico({ osId: 'os-B', diagnosticoId: 'diag-B' }));
+    await repo.salvar(
+      makeDiagnostico({ osId: 'os-A', diagnosticoId: 'diag-A' }),
+    );
+    await repo.salvar(
+      makeDiagnostico({ osId: 'os-B', diagnosticoId: 'diag-B' }),
+    );
 
     const result = await repo.buscarPorOs('os-A');
     expect(result).toHaveLength(1);

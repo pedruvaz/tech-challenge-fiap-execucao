@@ -39,7 +39,9 @@ describe('ExecucaoController', () => {
   });
 
   it('retorna lista vazia quando não há itens', async () => {
-    const controller = new ExecucaoController(new InMemoryFilaExecucaoRepository());
+    const controller = new ExecucaoController(
+      new InMemoryFilaExecucaoRepository(),
+    );
     const result = await controller.listarFila();
     expect(result).toHaveLength(0);
   });

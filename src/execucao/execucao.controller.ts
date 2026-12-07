@@ -9,7 +9,9 @@ export class ExecucaoController {
   constructor(private readonly fila: FilaExecucaoRepository) {}
 
   @Get('fila')
-  @ApiOperation({ summary: 'Lista a fila de execução, opcionalmente filtrando por status' })
+  @ApiOperation({
+    summary: 'Lista a fila de execução, opcionalmente filtrando por status',
+  })
   @ApiQuery({ name: 'status', enum: ExecucaoStatus, required: false })
   async listarFila(
     @Query('status') status?: ExecucaoStatus,

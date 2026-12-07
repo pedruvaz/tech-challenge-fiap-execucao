@@ -5,7 +5,9 @@ import { InMemoryDiagnosticoRepository } from './diagnostico.repository';
 import { DiagnosticoStatus } from './diagnostico.types';
 
 const servicos = [{ id: 's1', descricao: 'Troca de óleo', precoEstimado: 150 }];
-const pecas = [{ id: 'p1', descricao: 'Filtro de óleo', quantidade: 1, precoUnitario: 40 }];
+const pecas = [
+  { id: 'p1', descricao: 'Filtro de óleo', quantidade: 1, precoUnitario: 40 },
+];
 
 function makeHandler() {
   const repository = new InMemoryDiagnosticoRepository();
@@ -28,7 +30,9 @@ describe('DiagnosticarHandler', () => {
 
     const diagnosticos = await repository.buscarPorOs('os-1');
     expect(diagnosticos).toHaveLength(1);
-    expect(diagnosticos[0].status).toBe(DiagnosticoStatus.DIAGNOSTICO_CONCLUIDO);
+    expect(diagnosticos[0].status).toBe(
+      DiagnosticoStatus.DIAGNOSTICO_CONCLUIDO,
+    );
     expect(diagnosticos[0].servicos).toEqual(servicos);
     expect(diagnosticos[0].pecas).toEqual(pecas);
   });
@@ -72,7 +76,9 @@ describe('DiagnosticarHandler', () => {
 
     const [rec] = await outbox.pullPending(10);
     expect(rec.envelope.payload).toHaveProperty('diagnosticoId');
-    expect(typeof (rec.envelope.payload as { diagnosticoId: string }).diagnosticoId).toBe('string');
+    expect(
+      typeof (rec.envelope.payload as { diagnosticoId: string }).diagnosticoId,
+    ).toBe('string');
   });
 
   it('type do handler é execucao.diagnosticar', () => {

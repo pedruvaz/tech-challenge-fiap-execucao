@@ -33,7 +33,10 @@ export class ExecutarHandler implements MessageHandler<ExecutarPayload> {
 
   async handle(envelope: MessageEnvelope<ExecutarPayload>): Promise<void> {
     const { osId, mecanicoId, pecas } = envelope.payload;
-    const opts = { sagaId: envelope.sagaId, correlationId: envelope.correlationId };
+    const opts = {
+      sagaId: envelope.sagaId,
+      correlationId: envelope.correlationId,
+    };
 
     // 1. Tenta reservar cada peça; ConditionExpression garante atomicidade por item
     const reservadas: ItemReserva[] = [];
@@ -84,7 +87,11 @@ export class ExecutarHandler implements MessageHandler<ExecutarPayload> {
       updatedAt: now,
     });
 
-    await this.fila.atualizarStatus(osId, execucaoId, ExecucaoStatus.EM_EXECUCAO);
+    await this.fila.atualizarStatus(
+      osId,
+      execucaoId,
+      ExecucaoStatus.EM_EXECUCAO,
+    );
     await this.fila.atualizarStatus(osId, execucaoId, ExecucaoStatus.CONCLUIDA);
 
     // 4. Notifica orquestrador — OS Service marca a OS como finalizada

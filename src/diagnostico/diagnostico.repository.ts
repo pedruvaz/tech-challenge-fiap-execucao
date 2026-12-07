@@ -53,6 +53,7 @@ function toItem(d: Diagnostico): DiagnosticoItem {
 }
 
 function fromItem(item: Record<string, unknown>): Diagnostico {
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
   const { PK: _pk, SK: _sk, GSI1PK: _g1pk, GSI1SK: _g1sk, ...rest } = item;
   return rest as Diagnostico;
 }
@@ -121,14 +122,14 @@ export class DynamodbDiagnosticoRepository extends DiagnosticoRepository {
 export class InMemoryDiagnosticoRepository extends DiagnosticoRepository {
   private readonly store = new Map<string, Diagnostico>();
 
-  async salvar(diagnostico: Diagnostico): Promise<void> {
-    this.store.set(
-      `${diagnostico.osId}#${diagnostico.diagnosticoId}`,
-      { ...diagnostico },
-    );
+  salvar(diagnostico: Diagnostico): Promise<void> {
+    this.store.set(`${diagnostico.osId}#${diagnostico.diagnosticoId}`, {
+      ...diagnostico,
+    });
+    return Promise.resolve();
   }
 
-  async atualizarStatus(
+  atualizarStatus(
     osId: string,
     diagnosticoId: string,
     status: DiagnosticoStatus,
@@ -142,9 +143,12 @@ export class InMemoryDiagnosticoRepository extends DiagnosticoRepository {
         updatedAt: new Date().toISOString(),
       });
     }
+    return Promise.resolve();
   }
 
-  async buscarPorOs(osId: string): Promise<Diagnostico[]> {
-    return [...this.store.values()].filter((d) => d.osId === osId);
+  buscarPorOs(osId: string): Promise<Diagnostico[]> {
+    return Promise.resolve(
+      [...this.store.values()].filter((d) => d.osId === osId),
+    );
   }
 }

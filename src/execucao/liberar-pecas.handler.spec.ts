@@ -13,7 +13,9 @@ function makeHandler() {
 describe('LiberarPecasHandler', () => {
   it('devolve as peças ao estoque e envia execucao.pecasLiberadas', async () => {
     const { estoque, outbox, handler } = makeHandler();
-    await estoque.inicializar([{ pecaId: 'p1', descricao: 'Filtro', quantidadeDisponivel: 5 }]);
+    await estoque.inicializar([
+      { pecaId: 'p1', descricao: 'Filtro', quantidadeDisponivel: 5 },
+    ]);
     await estoque.reservar('os-1', 'p1', 3);
 
     await handler.handle(
@@ -33,7 +35,9 @@ describe('LiberarPecasHandler', () => {
 
   it('liberação repetida é idempotente — estoque não fica incorreto', async () => {
     const { estoque, handler } = makeHandler();
-    await estoque.inicializar([{ pecaId: 'p1', descricao: 'Filtro', quantidadeDisponivel: 5 }]);
+    await estoque.inicializar([
+      { pecaId: 'p1', descricao: 'Filtro', quantidadeDisponivel: 5 },
+    ]);
     await estoque.reservar('os-1', 'p1', 3);
 
     const envelope = createEnvelope(
@@ -51,7 +55,9 @@ describe('LiberarPecasHandler', () => {
 
   it('propaga sagaId e correlationId na resposta', async () => {
     const { estoque, outbox, handler } = makeHandler();
-    await estoque.inicializar([{ pecaId: 'p1', descricao: 'Filtro', quantidadeDisponivel: 5 }]);
+    await estoque.inicializar([
+      { pecaId: 'p1', descricao: 'Filtro', quantidadeDisponivel: 5 },
+    ]);
     await estoque.reservar('os-X', 'p1', 1);
 
     await handler.handle(

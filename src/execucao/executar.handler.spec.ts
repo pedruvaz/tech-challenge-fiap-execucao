@@ -13,7 +13,10 @@ function makeHandler() {
   return { estoque, fila, outbox, handler };
 }
 
-function makeEnvelope(osId: string, pecas: { pecaId: string; quantidade: number }[]) {
+function makeEnvelope(
+  osId: string,
+  pecas: { pecaId: string; quantidade: number }[],
+) {
   return createEnvelope(
     'execucao.executar',
     { osId, mecanicoId: 'mec-1', pecas },
@@ -24,9 +27,13 @@ function makeEnvelope(osId: string, pecas: { pecaId: string; quantidade: number 
 describe('ExecutarHandler — reserva com estoque', () => {
   it('envia execucao.finalizada quando todas as peças estão disponíveis', async () => {
     const { estoque, outbox, handler } = makeHandler();
-    await estoque.inicializar([{ pecaId: 'p1', descricao: 'Filtro', quantidadeDisponivel: 5 }]);
+    await estoque.inicializar([
+      { pecaId: 'p1', descricao: 'Filtro', quantidadeDisponivel: 5 },
+    ]);
 
-    await handler.handle(makeEnvelope('os-1', [{ pecaId: 'p1', quantidade: 2 }]));
+    await handler.handle(
+      makeEnvelope('os-1', [{ pecaId: 'p1', quantidade: 2 }]),
+    );
 
     const [rec] = await outbox.pullPending(10);
     expect(rec.envelope.type).toBe('execucao.finalizada');
@@ -35,9 +42,13 @@ describe('ExecutarHandler — reserva com estoque', () => {
 
   it('a OS fica com status CONCLUIDA na fila após execução', async () => {
     const { estoque, fila, handler } = makeHandler();
-    await estoque.inicializar([{ pecaId: 'p1', descricao: 'Filtro', quantidadeDisponivel: 5 }]);
+    await estoque.inicializar([
+      { pecaId: 'p1', descricao: 'Filtro', quantidadeDisponivel: 5 },
+    ]);
 
-    await handler.handle(makeEnvelope('os-1', [{ pecaId: 'p1', quantidade: 1 }]));
+    await handler.handle(
+      makeEnvelope('os-1', [{ pecaId: 'p1', quantidade: 1 }]),
+    );
 
     const [item] = await fila.listarPorStatus(ExecucaoStatus.CONCLUIDA);
     expect(item).toBeDefined();
@@ -46,9 +57,13 @@ describe('ExecutarHandler — reserva com estoque', () => {
 
   it('desconta a quantidade reservada do estoque', async () => {
     const { estoque, handler } = makeHandler();
-    await estoque.inicializar([{ pecaId: 'p1', descricao: 'Filtro', quantidadeDisponivel: 10 }]);
+    await estoque.inicializar([
+      { pecaId: 'p1', descricao: 'Filtro', quantidadeDisponivel: 10 },
+    ]);
 
-    await handler.handle(makeEnvelope('os-1', [{ pecaId: 'p1', quantidade: 4 }]));
+    await handler.handle(
+      makeEnvelope('os-1', [{ pecaId: 'p1', quantidade: 4 }]),
+    );
 
     const item = await estoque.buscar('p1');
     expect(item?.quantidadeDisponivel).toBe(6);
@@ -56,9 +71,13 @@ describe('ExecutarHandler — reserva com estoque', () => {
 
   it('propaga sagaId e correlationId na resposta', async () => {
     const { estoque, outbox, handler } = makeHandler();
-    await estoque.inicializar([{ pecaId: 'p1', descricao: 'Filtro', quantidadeDisponivel: 5 }]);
+    await estoque.inicializar([
+      { pecaId: 'p1', descricao: 'Filtro', quantidadeDisponivel: 5 },
+    ]);
 
-    await handler.handle(makeEnvelope('os-1', [{ pecaId: 'p1', quantidade: 1 }]));
+    await handler.handle(
+      makeEnvelope('os-1', [{ pecaId: 'p1', quantidade: 1 }]),
+    );
 
     const [rec] = await outbox.pullPending(10);
     expect(rec.envelope.sagaId).toBe('saga-1');
@@ -69,13 +88,19 @@ describe('ExecutarHandler — reserva com estoque', () => {
 describe('ExecutarHandler — falta de peça', () => {
   it('envia execucao.falhaPecas quando não há estoque', async () => {
     const { estoque, outbox, handler } = makeHandler();
-    await estoque.inicializar([{ pecaId: 'p1', descricao: 'Filtro', quantidadeDisponivel: 1 }]);
+    await estoque.inicializar([
+      { pecaId: 'p1', descricao: 'Filtro', quantidadeDisponivel: 1 },
+    ]);
 
-    await handler.handle(makeEnvelope('os-1', [{ pecaId: 'p1', quantidade: 5 }]));
+    await handler.handle(
+      makeEnvelope('os-1', [{ pecaId: 'p1', quantidade: 5 }]),
+    );
 
     const [rec] = await outbox.pullPending(10);
     expect(rec.envelope.type).toBe('execucao.falhaPecas');
-    expect((rec.envelope.payload as { pecasFaltantes: string[] }).pecasFaltantes).toContain('p1');
+    expect(
+      (rec.envelope.payload as { pecasFaltantes: string[] }).pecasFaltantes,
+    ).toContain('p1');
   });
 
   it('reverte peças já reservadas quando uma falha', async () => {
@@ -102,9 +127,13 @@ describe('ExecutarHandler — falta de peça', () => {
 
   it('não enfileira a OS quando há falta de peça', async () => {
     const { estoque, fila, handler } = makeHandler();
-    await estoque.inicializar([{ pecaId: 'p1', descricao: 'Filtro', quantidadeDisponivel: 0 }]);
+    await estoque.inicializar([
+      { pecaId: 'p1', descricao: 'Filtro', quantidadeDisponivel: 0 },
+    ]);
 
-    await handler.handle(makeEnvelope('os-1', [{ pecaId: 'p1', quantidade: 1 }]));
+    await handler.handle(
+      makeEnvelope('os-1', [{ pecaId: 'p1', quantidade: 1 }]),
+    );
 
     const fila_aguardando = await fila.listarPorStatus();
     expect(fila_aguardando).toHaveLength(0);

@@ -12,7 +12,11 @@ import { ExecucaoStatus, type FilaExecucao } from './execucao.types';
 //   Fila:       GSI1PK=STATUS#{status}  GSI1SK=createdAt (ordenado por chegada)
 export abstract class FilaExecucaoRepository {
   abstract enfileirar(item: FilaExecucao): Promise<void>;
-  abstract atualizarStatus(osId: string, execucaoId: string, status: ExecucaoStatus): Promise<void>;
+  abstract atualizarStatus(
+    osId: string,
+    execucaoId: string,
+    status: ExecucaoStatus,
+  ): Promise<void>;
   abstract listarPorStatus(status?: ExecucaoStatus): Promise<FilaExecucao[]>;
 }
 
@@ -36,6 +40,7 @@ function toItem(f: FilaExecucao): FilaItem {
 }
 
 function fromItem(item: Record<string, unknown>): FilaExecucao {
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
   const { PK: _pk, SK: _sk, GSI1PK: _g1, GSI1SK: _g2, ...rest } = item;
   return rest as FilaExecucao;
 }
@@ -87,7 +92,9 @@ export class DynamodbFilaExecucaoRepository extends FilaExecucaoRepository {
           ExpressionAttributeValues: { ':gsi1pk': `STATUS#${status}` },
         }),
       );
-      return (result.Items ?? []).map((i) => fromItem(i as Record<string, unknown>));
+      return (result.Items ?? []).map((i) =>
+        fromItem(i as Record<string, unknown>),
+      );
     }
 
     // Sem filtro: varre todos os status (scan simplificado para demonstração)
@@ -115,11 +122,12 @@ export class DynamodbFilaExecucaoRepository extends FilaExecucaoRepository {
 export class InMemoryFilaExecucaoRepository extends FilaExecucaoRepository {
   private readonly store = new Map<string, FilaExecucao>();
 
-  async enfileirar(item: FilaExecucao): Promise<void> {
+  enfileirar(item: FilaExecucao): Promise<void> {
     this.store.set(`${item.osId}#${item.execucaoId}`, { ...item });
+    return Promise.resolve();
   }
 
-  async atualizarStatus(
+  atualizarStatus(
     osId: string,
     execucaoId: string,
     status: ExecucaoStatus,
@@ -127,12 +135,19 @@ export class InMemoryFilaExecucaoRepository extends FilaExecucaoRepository {
     const key = `${osId}#${execucaoId}`;
     const item = this.store.get(key);
     if (item) {
-      this.store.set(key, { ...item, status, updatedAt: new Date().toISOString() });
+      this.store.set(key, {
+        ...item,
+        status,
+        updatedAt: new Date().toISOString(),
+      });
     }
+    return Promise.resolve();
   }
 
-  async listarPorStatus(status?: ExecucaoStatus): Promise<FilaExecucao[]> {
+  listarPorStatus(status?: ExecucaoStatus): Promise<FilaExecucao[]> {
     const all = [...this.store.values()];
-    return status ? all.filter((i) => i.status === status) : all;
+    return Promise.resolve(
+      status ? all.filter((i) => i.status === status) : all,
+    );
   }
 }
