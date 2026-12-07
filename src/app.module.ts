@@ -2,7 +2,6 @@ import { Module } from '@nestjs/common';
 import { DiagnosticoModule } from './diagnostico/diagnostico.module';
 import { ExecucaoModule } from './execucao/execucao.module';
 import { HealthModule } from './health/health.module';
-import { HelloModule } from './hello/hello.module';
 import { LoggerModule } from './libs/logger/logger.module';
 import { MessagingModule } from './messaging/messaging.module';
 
@@ -11,7 +10,6 @@ import { MessagingModule } from './messaging/messaging.module';
     LoggerModule,
     MessagingModule.forRoot(),
     HealthModule,
-    HelloModule,
     DiagnosticoModule,
     ExecucaoModule,
   ],

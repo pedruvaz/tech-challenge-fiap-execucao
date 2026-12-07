@@ -12,14 +12,14 @@ import {
 } from './estoque.repository';
 import { FilaExecucaoRepository } from './fila-execucao.repository';
 import {
+  ExecucaoFalhaPecas,
+  ExecucaoFinalizada,
   ExecucaoStatus,
-  type ExecucaoFalhaPecas,
-  type ExecucaoFinalizada,
-  type ExecutarPayload,
-  type ItemReserva,
+  ExecutarPayload,
+  ItemReserva,
 } from './execucao.types';
 
-export const EXECUCAO_REPLY_DESTINATION = 'orchestrator.replies';
+const REPLY_DESTINATION = 'orchestrator.replies';
 
 @Injectable()
 export class ExecutarHandler implements MessageHandler<ExecutarPayload> {
@@ -38,7 +38,6 @@ export class ExecutarHandler implements MessageHandler<ExecutarPayload> {
       correlationId: envelope.correlationId,
     };
 
-    // 1. Tenta reservar cada peça; ConditionExpression garante atomicidade por item
     const reservadas: ItemReserva[] = [];
     const faltantes: string[] = [];
 
@@ -55,13 +54,12 @@ export class ExecutarHandler implements MessageHandler<ExecutarPayload> {
       }
     }
 
-    // 2. Falta de peça → reverte reservas já feitas e notifica falha
     if (faltantes.length > 0) {
       for (const r of reservadas) {
         await this.estoque.liberar(osId, r.pecaId, r.quantidade);
       }
       await this.outbox.add(
-        EXECUCAO_REPLY_DESTINATION,
+        REPLY_DESTINATION,
         createEnvelope<ExecucaoFalhaPecas>(
           'execucao.falhaPecas',
           { osId, pecasFaltantes: faltantes },
@@ -71,7 +69,6 @@ export class ExecutarHandler implements MessageHandler<ExecutarPayload> {
       return;
     }
 
-    // 3. Todas as peças reservadas → enfileira e executa
     const execucaoId = randomUUID();
     const now = new Date().toISOString();
 
@@ -94,9 +91,8 @@ export class ExecutarHandler implements MessageHandler<ExecutarPayload> {
     );
     await this.fila.atualizarStatus(osId, execucaoId, ExecucaoStatus.CONCLUIDA);
 
-    // 4. Notifica orquestrador — OS Service marca a OS como finalizada
     await this.outbox.add(
-      EXECUCAO_REPLY_DESTINATION,
+      REPLY_DESTINATION,
       createEnvelope<ExecucaoFinalizada>(
         'execucao.finalizada',
         { osId, execucaoId },

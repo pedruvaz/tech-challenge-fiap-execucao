@@ -1,64 +1,74 @@
+import { Module } from '@nestjs/common';
 import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
 import { DynamoDBDocumentClient } from '@aws-sdk/lib-dynamodb';
-import { Module, type Provider } from '@nestjs/common';
-import { MessagingModule } from '../messaging/messaging.module';
+import { MessageDispatcher } from '../messaging/message-dispatcher';
 import {
-  EstoqueRepository,
   DynamodbEstoqueRepository,
+  EstoqueRepository,
   InMemoryEstoqueRepository,
 } from './estoque.repository';
 import {
-  FilaExecucaoRepository,
   DynamodbFilaExecucaoRepository,
+  FilaExecucaoRepository,
   InMemoryFilaExecucaoRepository,
 } from './fila-execucao.repository';
 import { ExecutarHandler } from './executar.handler';
 import { LiberarPecasHandler } from './liberar-pecas.handler';
 import { ExecucaoController } from './execucao.controller';
 
-function buildDynamoClient(): DynamoDBDocumentClient {
-  return DynamoDBDocumentClient.from(
-    new DynamoDBClient({
-      region: process.env.AWS_REGION ?? 'us-east-1',
-      ...(process.env.DYNAMODB_ENDPOINT
-        ? { endpoint: process.env.DYNAMODB_ENDPOINT }
-        : {}),
-    }),
-  );
-}
-
-function buildProviders(): Provider[] {
-  const driver = process.env.DYNAMODB_DRIVER ?? 'memory';
-
-  if (driver === 'dynamodb') {
-    const client = buildDynamoClient();
-    const estoqueTable =
-      process.env.DYNAMODB_TABLE_ESTOQUE ?? 'execucao-estoque';
-    const filaTable = process.env.DYNAMODB_TABLE_FILA ?? 'execucao-fila';
-    return [
-      {
-        provide: EstoqueRepository,
-        useValue: new DynamodbEstoqueRepository(client, estoqueTable),
-      },
-      {
-        provide: FilaExecucaoRepository,
-        useValue: new DynamodbFilaExecucaoRepository(client, filaTable),
-      },
-    ];
-  }
-
-  return [
-    { provide: EstoqueRepository, useClass: InMemoryEstoqueRepository },
-    {
-      provide: FilaExecucaoRepository,
-      useClass: InMemoryFilaExecucaoRepository,
-    },
-  ];
+function makeDynamoClient() {
+  const raw = new DynamoDBClient({
+    region: process.env.AWS_REGION ?? 'us-east-1',
+    ...(process.env.DYNAMODB_ENDPOINT
+      ? { endpoint: process.env.DYNAMODB_ENDPOINT }
+      : {}),
+  });
+  return DynamoDBDocumentClient.from(raw);
 }
 
 @Module({
-  imports: [MessagingModule.forFeature([ExecutarHandler, LiberarPecasHandler])],
-  providers: buildProviders(),
   controllers: [ExecucaoController],
+  providers: [
+    {
+      provide: EstoqueRepository,
+      useFactory: (): EstoqueRepository => {
+        if (process.env.DYNAMODB_DRIVER === 'dynamodb') {
+          return new DynamodbEstoqueRepository(
+            makeDynamoClient(),
+            process.env.DYNAMODB_TABLE_ESTOQUE ?? 'execucao-estoque',
+          );
+        }
+        return new InMemoryEstoqueRepository();
+      },
+    },
+    {
+      provide: FilaExecucaoRepository,
+      useFactory: (): FilaExecucaoRepository => {
+        if (process.env.DYNAMODB_DRIVER === 'dynamodb') {
+          return new DynamodbFilaExecucaoRepository(
+            makeDynamoClient(),
+            process.env.DYNAMODB_TABLE_FILA ?? 'execucao-fila',
+          );
+        }
+        return new InMemoryFilaExecucaoRepository();
+      },
+    },
+    ExecutarHandler,
+    LiberarPecasHandler,
+    {
+      provide:
+        'MESSAGE_HANDLERS_REGISTRATION_ExecutarHandler_LiberarPecasHandler',
+      useFactory: (
+        dispatcher: MessageDispatcher,
+        executar: ExecutarHandler,
+        liberarPecas: LiberarPecasHandler,
+      ) => {
+        dispatcher.register(executar);
+        dispatcher.register(liberarPecas);
+        return true;
+      },
+      inject: [MessageDispatcher, ExecutarHandler, LiberarPecasHandler],
+    },
+  ],
 })
 export class ExecucaoModule {}
