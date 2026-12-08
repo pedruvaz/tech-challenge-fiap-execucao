@@ -1,0 +1,137 @@
+{
+  "info": {
+    "name": "execucao",
+    "description": "Microsserviço de Execução — Tech Challenge FIAP Fase 4.\n\nEndpoints HTTP do serviço. Os comandos de mensageria (execucao.diagnosticar, execucao.executar, execucao.liberarPecas) chegam via SQS/InMemoryMessageBus e não têm rota HTTP direta; os contratos estão documentados na seção de variáveis da collection.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:3000", "type": "string" }
+  ],
+  "item": [
+    {
+      "name": "Health",
+      "item": [
+        {
+          "name": "Liveness",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/health/live",
+            "description": "Retorna 200 quando o processo está vivo."
+          }
+        },
+        {
+          "name": "Readiness",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/health/ready",
+            "description": "Retorna 200 quando o driver de mensageria está pronto."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Fila de Execução",
+      "item": [
+        {
+          "name": "Listar fila (todos os status)",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/execucao/fila",
+            "description": "Retorna todos os itens da fila de execução independente de status."
+          }
+        },
+        {
+          "name": "Listar fila — AGUARDANDO",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/execucao/fila?status=AGUARDANDO",
+              "query": [{ "key": "status", "value": "AGUARDANDO" }]
+            }
+          }
+        },
+        {
+          "name": "Listar fila — EM_EXECUCAO",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/execucao/fila?status=EM_EXECUCAO",
+              "query": [{ "key": "status", "value": "EM_EXECUCAO" }]
+            }
+          }
+        },
+        {
+          "name": "Listar fila — CONCLUIDA",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/execucao/fila?status=CONCLUIDA",
+              "query": [{ "key": "status", "value": "CONCLUIDA" }]
+            }
+          }
+        },
+        {
+          "name": "Listar fila — FALHA_ESTOQUE",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/execucao/fila?status=FALHA_ESTOQUE",
+              "query": [{ "key": "status", "value": "FALHA_ESTOQUE" }]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Swagger",
+      "item": [
+        {
+          "name": "Swagger UI",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/docs",
+            "description": "Interface Swagger do serviço."
+          }
+        },
+        {
+          "name": "Swagger JSON (OpenAPI)",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/docs-json",
+            "description": "Especificação OpenAPI em JSON."
+          }
+        }
+      ]
+    },
+    {
+      "name": "_Referência — Contratos de Mensagem (SQS)",
+      "description": "Estes não são endpoints HTTP. São os contratos de envelope (MessageEnvelope) trocados via SQS / InMemoryMessageBus. Use-os como referência ao integrar o orquestrador.",
+      "item": [
+        {
+          "name": "[CMD] execucao.diagnosticar",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/_noop",
+            "description": "Comando recebido do orquestrador. Payload:\n{\n  osId: string,\n  mecanicoId: string,\n  servicos: [{ id, descricao, precoEstimado }],\n  pecas: [{ id, descricao, quantidade, precoUnitario }]\n}\nResposta emitida: diagnostico.concluido → orchestrator.replies"
+          }
+        },
+        {
+          "name": "[CMD] execucao.executar",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/_noop",
+            "description": "Comando recebido do orquestrador. Payload:\n{\n  osId: string,\n  mecanicoId: string,\n  pecas: [{ pecaId, quantidade }]\n}\nResposta (sucesso): execucao.finalizada → orchestrator.replies\nResposta (falha): execucao.falhaPecas → orchestrator.replies"
+          }
+        },
+        {
+          "name": "[CMD] execucao.liberarPecas",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/_noop",
+            "description": "Compensação do Saga — idempotente. Payload:\n{\n  osId: string,\n  pecas: [{ pecaId, quantidade }]\n}\nResposta emitida: execucao.pecasLiberadas → orchestrator.replies"
+          }
+        }
+      ]
+    }
+  ]
+}

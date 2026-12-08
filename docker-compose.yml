@@ -1,9 +1,23 @@
-# Só a API, com mensageria em memória. Para SQS de verdade, use as filas da AWS.
+# API + DynamoDB Local. Para SQS de verdade, use as filas da AWS.
 services:
+  dynamodb-local:
+    image: amazon/dynamodb-local:2.5.2
+    ports:
+      - "8000:8000"
+    command: "-jar DynamoDBLocal.jar -sharedDb -inMemory"
+
   api:
     build: .
     ports:
       - "3000:3000"
+    depends_on:
+      - dynamodb-local
     environment:
       MESSAGING_DRIVER: memory
       OTEL_SDK_DISABLED: "true"
+      DYNAMODB_DRIVER: dynamodb
+      DYNAMODB_ENDPOINT: http://dynamodb-local:8000
+      DYNAMODB_TABLE_DIAGNOSTICOS: execucao-diagnosticos
+      AWS_REGION: us-east-1
+      AWS_ACCESS_KEY_ID: local
+      AWS_SECRET_ACCESS_KEY: local
