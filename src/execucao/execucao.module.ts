@@ -70,5 +70,6 @@ function makeDynamoClient() {
       inject: [MessageDispatcher, ExecutarHandler, LiberarPecasHandler],
     },
   ],
+  exports: [EstoqueRepository],
 })
 export class ExecucaoModule {}
